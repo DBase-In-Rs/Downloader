@@ -31,6 +31,10 @@ abstract class MediaBackend {
   /// location may change on some storage backends.
   Future<RenamedOutput> renameOutput(String location, String newDisplayName);
 
+  /// Permanently deletes a finished output. Returns false when the file was
+  /// already gone and throws when it could not be deleted.
+  Future<bool> deleteOutput(String location);
+
   /// Compressed preview image bytes for a finished output, or null when the
   /// platform cannot produce one.
   Future<Uint8List?> loadOutputThumbnail(String location, {int size = 256});

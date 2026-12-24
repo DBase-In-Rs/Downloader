@@ -340,6 +340,32 @@ class DesktopMediaBackend implements MediaBackend {
   }
 
   @override
+  Future<bool> deleteOutput(String location) async {
+    final file = File(location);
+    final type = await FileSystemEntity.type(location);
+    if (type == FileSystemEntityType.notFound) {
+      // A missing folder may just be an unplugged drive, so the file cannot
+      // be reported as gone.
+      if (!await file.parent.exists()) {
+        throw Exception('The folder with this file is not reachable.');
+      }
+      return false;
+    }
+    if (type != FileSystemEntityType.file) {
+      throw Exception('This location is not a file.');
+    }
+
+    try {
+      await file.delete();
+      return true;
+    } on FileSystemException {
+      throw Exception(
+        'Could not delete this file. It may be open in another app.',
+      );
+    }
+  }
+
+  @override
   Future<Uint8List?> loadOutputThumbnail(
     String location, {
     int size = 256,

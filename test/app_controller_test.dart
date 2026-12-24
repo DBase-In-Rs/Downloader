@@ -9,6 +9,7 @@ import 'package:dbase_downloader/src/services/media_backend.dart';
 import 'package:dbase_downloader/src/services/queue_store.dart';
 import 'package:dbase_downloader/src/services/shared_url_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class ManualMediaBackend implements MediaBackend {
@@ -128,6 +129,20 @@ class ManualMediaBackend implements MediaBackend {
     );
   }
 
+  final deletedLocations = <String>[];
+  bool deleteResult = true;
+  Object? deleteError;
+
+  @override
+  Future<bool> deleteOutput(String location) async {
+    final error = deleteError;
+    if (error != null) {
+      throw error;
+    }
+    deletedLocations.add(location);
+    return deleteResult;
+  }
+
   @override
   Future<Uint8List?> loadOutputThumbnail(String location, {int size = 256}) {
     return Future.value(null);
@@ -223,6 +238,21 @@ Future<AppController> analyzedController(
   await controller.initialize();
   controller.setUrlText('https://example.com/media');
   await controller.analyzeUrl();
+  return controller;
+}
+
+/// Queues one item per output kind (up to four) in a paused queue.
+Future<AppController> pausedQueueController(
+  ManualMediaBackend backend, {
+  int count = 3,
+}) async {
+  final controller = await analyzedController(backend);
+  await controller.pauseQueue();
+  for (final kind in OutputKind.values.take(count)) {
+    controller.setOutputKind(kind);
+    await controller.startDownload(controller.visibleFormats.single);
+  }
+  expect(controller.queue, hasLength(count));
   return controller;
 }
 
@@ -1523,5 +1553,152 @@ void main() {
     expect(restarted.queuePaused, isTrue);
     expect(restartedBackend.started, isEmpty);
     expect(restarted.queue.single.status, DownloadStatus.paused);
+  });
+
+  test('a chosen item downloads while the queue stays paused', () async {
+    final backend = ManualMediaBackend();
+    final controller = await pausedQueueController(backend);
+    addTearDown(controller.dispose);
+    final chosen = controller.queue[1].id;
+
+    await controller.startQueueItemNow(chosen);
+
+    expect(backend.started.single.id, chosen);
+    expect(controller.queue[1].status, DownloadStatus.running);
+    expect(controller.isUpNext(chosen), isFalse);
+    expect(controller.queuePaused, isTrue);
+
+    backend.emitCompleted(chosen);
+    await pumpEventQueue();
+
+    expect(backend.started, hasLength(1));
+    expect(controller.queuePaused, isTrue);
+    expect(
+      controller.queue.map((item) => item.status),
+      everyElement(DownloadStatus.paused),
+    );
+  });
+
+  test('chosen items wait for the active one and keep their order', () async {
+    final backend = ManualMediaBackend();
+    final controller = await pausedQueueController(backend, count: 4);
+    addTearDown(controller.dispose);
+    final ids = controller.queue.map((item) => item.id).toList();
+
+    await controller.startQueueItemNow(ids[1]);
+    await controller.startQueueItemNow(ids[3]);
+    await controller.startQueueItemNow(ids[0]);
+    await controller.startQueueItemNow(ids[3]);
+
+    expect(backend.started.map((r) => r.id), [ids[1]]);
+    expect(controller.isUpNext(ids[3]), isTrue);
+    expect(controller.isUpNext(ids[0]), isTrue);
+    expect(controller.isUpNext(ids[2]), isFalse);
+
+    backend.emitCompleted(ids[1]);
+    await pumpEventQueue();
+    backend.emitFailed(ids[3], 'ERROR: broken');
+    await pumpEventQueue();
+    backend.emitCompleted(ids[0]);
+    await pumpEventQueue();
+
+    expect(backend.started.map((r) => r.id), [ids[1], ids[3], ids[0]]);
+  });
+
+  test('a chosen item jumps ahead in a queue that is not paused', () async {
+    final backend = ManualMediaBackend();
+    final controller = await pausedQueueController(backend);
+    addTearDown(controller.dispose);
+    await controller.resumeQueue();
+    final ids = controller.queue.map((item) => item.id).toList();
+
+    await controller.startQueueItemNow(ids[2]);
+    backend.emitCompleted(ids[0]);
+    await pumpEventQueue();
+    backend.emitCompleted(ids[2]);
+    await pumpEventQueue();
+
+    expect(backend.started.map((r) => r.id), [ids[0], ids[2], ids[1]]);
+  });
+
+  test('a chosen item is retried after a transient error on pause', () async {
+    final backend = ManualMediaBackend();
+    final controller = await pausedQueueController(backend);
+    addTearDown(controller.dispose);
+    controller.transientRetryDelay = Duration.zero;
+    final chosen = controller.queue[1].id;
+
+    await controller.startQueueItemNow(chosen);
+    backend.emitFailed(chosen, transientExtractorMessage);
+    await pumpEventQueue();
+
+    expect(backend.started.map((r) => r.id), [chosen, chosen]);
+  });
+
+  test('pausing drops the chosen items that have not started', () async {
+    final backend = ManualMediaBackend();
+    final controller = await pausedQueueController(backend);
+    addTearDown(controller.dispose);
+    await controller.resumeQueue();
+    final ids = controller.queue.map((item) => item.id).toList();
+
+    await controller.startQueueItemNow(ids[2]);
+    await controller.pauseQueue();
+    backend.emitCompleted(ids[0]);
+    await pumpEventQueue();
+
+    expect(backend.started, hasLength(1));
+    expect(controller.isUpNext(ids[2]), isFalse);
+  });
+
+  group('deleting a downloaded file', () {
+    late ManualMediaBackend backend;
+    late AppController controller;
+
+    setUp(() async {
+      backend = ManualMediaBackend();
+      controller = await analyzedController(backend);
+      await controller.startDownload(controller.visibleFormats.single);
+      backend.emitCompleted(backend.started.single.id, location: 'out/a.mp4');
+      await pumpEventQueue();
+    });
+    tearDown(() => controller.dispose());
+
+    test('removes the file and the history entry', () async {
+      final result = await controller.deleteOutput(controller.history.single);
+
+      expect(result.removed, isTrue);
+      expect(result.message, 'File deleted.');
+      expect(backend.deletedLocations, ['out/a.mp4']);
+      expect(controller.history, isEmpty);
+    });
+
+    test('removes the entry when the file is already gone', () async {
+      backend.deleteResult = false;
+      final result = await controller.deleteOutput(controller.history.single);
+
+      expect(result.removed, isTrue);
+      expect(result.message, contains('already gone'));
+      expect(controller.history, isEmpty);
+    });
+
+    test('keeps the entry when deletion fails', () async {
+      backend.deleteError = PlatformException(
+        code: 'delete_failed',
+        message: 'No access to region folder.',
+      );
+      final result = await controller.deleteOutput(controller.history.single);
+
+      expect(result.removed, isFalse);
+      expect(result.message, 'No access to region folder.');
+      expect(controller.history, hasLength(1));
+    });
+
+    test('removing from history alone never touches the file', () {
+      controller.deleteHistoryItem(controller.history.single.id);
+
+      expect(controller.history, isEmpty);
+      expect(backend.deletedLocations, isEmpty);
+    });
   });
 }

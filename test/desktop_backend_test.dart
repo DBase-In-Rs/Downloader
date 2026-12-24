@@ -180,4 +180,30 @@ void main() {
     expect(downloadOutputTemplate, endsWith('.%(ext)s'));
     expect(args.join(' '), isNot(contains('--trim-filenames')));
   });
+
+  test('deleteOutput removes the file and reports missing ones', () async {
+    final dir = await Directory.systemTemp.createTemp('dbase-delete-test');
+    addTearDown(() => dir.delete(recursive: true));
+    final backend = DesktopMediaBackend(
+      configProvider: () async => const DesktopBackendConfig(),
+      configDir: dir.path,
+    );
+    addTearDown(backend.dispose);
+    final file = File('${dir.path}${Platform.pathSeparator}clip.mp4');
+    await file.writeAsString('x');
+
+    expect(await backend.deleteOutput(file.path), isTrue);
+    expect(await file.exists(), isFalse);
+    expect(await backend.deleteOutput(file.path), isFalse);
+
+    // An unplugged drive must not be mistaken for a deleted file.
+    final unreachable = [dir.path, 'missing', 'clip.mp4'];
+    await expectLater(
+      backend.deleteOutput(unreachable.join(Platform.pathSeparator)),
+      throwsException,
+    );
+    // Folders are never deleted.
+    await expectLater(backend.deleteOutput(dir.path), throwsException);
+    expect(await dir.exists(), isTrue);
+  });
 }

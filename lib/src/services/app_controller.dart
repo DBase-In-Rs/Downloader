@@ -77,6 +77,12 @@ class AppController extends ChangeNotifier {
   String? _lastClipboardOffer;
   final List<DownloadQueueItem> _queue = [];
   final List<DownloadQueueItem> _history = [];
+
+  /// Items the user chose to download ahead of the rest, in that order. They
+  /// start even while the queue is paused. An id stays here until its item
+  /// finishes or fails, so automatic retries keep their turn. Not persisted:
+  /// a paused queue must not start downloading by itself after a restart.
+  final List<String> _priorityIds = [];
   final Set<String> _bulkClearingIds = {};
 
   /// Delay before re-running a request that hit a transient extractor
@@ -760,12 +766,33 @@ class AppController extends ChangeNotifier {
     await _pumpQueue();
   }
 
+  /// Whether the item was chosen with [startQueueItemNow] and still waits for
+  /// its turn.
+  bool isUpNext(String id) {
+    return _priorityIds.contains(id) &&
+        _queue.any((item) => item.id == id && _isWaiting(item));
+  }
+
+  /// Downloads a waiting item ahead of the others, even while the queue is
+  /// paused. When another download is active, the item goes right after it.
+  Future<void> startQueueItemNow(String id) async {
+    if (_priorityIds.contains(id) ||
+        !_queue.any((item) => item.id == id && _isWaiting(item))) {
+      return;
+    }
+
+    _priorityIds.add(id);
+    notifyListeners();
+    await _pumpQueue();
+  }
+
   Future<void> pauseQueue() async {
     if (_queuePaused) {
       return;
     }
 
     _queuePaused = true;
+    _priorityIds.clear();
     _setWaitingStatuses(DownloadStatus.pending, DownloadStatus.paused);
     notifyListeners();
     await _persistQueue();
@@ -805,6 +832,7 @@ class AppController extends ChangeNotifier {
     }
 
     _queue.clear();
+    _priorityIds.clear();
     _queuePaused = false;
     notifyListeners();
     await _persistQueue();
@@ -882,6 +910,37 @@ class AppController extends ChangeNotifier {
     unawaited(_persistQueue());
   }
 
+  /// Permanently deletes the saved file and its history entry. The entry stays
+  /// when the file could not be deleted; [message] is always user-facing.
+  Future<({bool removed, String message})> deleteOutput(
+    DownloadQueueItem item,
+  ) async {
+    final location = item.outputLocation;
+    if (location == null) {
+      return (removed: false, message: 'This item has no saved file.');
+    }
+
+    final bool deleted;
+    try {
+      deleted = await backend.deleteOutput(location);
+    } on PlatformException catch (error) {
+      return (
+        removed: false,
+        message: error.message ?? 'Could not delete this file.',
+      );
+    } catch (error) {
+      return (removed: false, message: _friendlyError(error));
+    }
+
+    deleteHistoryItem(item.id);
+    return (
+      removed: true,
+      message: deleted
+          ? 'File deleted.'
+          : 'The file was already gone. Removed it from history.',
+    );
+  }
+
   void clearHistory() {
     _history.clear();
     notifyListeners();
@@ -949,17 +1008,11 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _pumpQueue() async {
-    if (_queuePaused) {
-      return;
-    }
-
     if (_queue.any((item) => item.status == DownloadStatus.running)) {
       return;
     }
 
-    final index = _queue.indexWhere(
-      (item) => item.status == DownloadStatus.pending,
-    );
+    final index = _nextQueueIndex();
     if (index == -1) {
       return;
     }
@@ -988,6 +1041,28 @@ class AppController extends ChangeNotifier {
       );
       _failQueueItem(item.id, _friendlyError(error, provider: provider));
     }
+  }
+
+  /// Index of the item to start next: chosen items first, then the regular
+  /// order unless the queue is paused. Returns -1 when nothing may start.
+  int _nextQueueIndex() {
+    for (final id in _priorityIds) {
+      final index = _queue.indexWhere(
+        (item) => item.id == id && _isWaiting(item),
+      );
+      if (index != -1) {
+        return index;
+      }
+    }
+
+    return _queuePaused
+        ? -1
+        : _queue.indexWhere((item) => item.status == DownloadStatus.pending);
+  }
+
+  bool _isWaiting(DownloadQueueItem item) {
+    return item.status == DownloadStatus.pending ||
+        item.status == DownloadStatus.paused;
   }
 
   Future<void> _restoreQueue() async {
@@ -1164,6 +1239,7 @@ class AppController extends ChangeNotifier {
       return;
     }
 
+    _priorityIds.remove(id);
     final finished = update(_queue.removeAt(index))
         .copyWith(finishedAt: DateTime.now());
     // Repeated failures/cancellations of the same request replace the older
@@ -1194,6 +1270,7 @@ class AppController extends ChangeNotifier {
       return;
     }
 
+    _priorityIds.remove(id);
     _queue[index] = _queue[index].copyWith(
       status: DownloadStatus.failed,
       errorMessage: message,

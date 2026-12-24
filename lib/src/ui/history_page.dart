@@ -93,7 +93,12 @@ class HistoryPage extends StatelessWidget {
                         onRetry: retryable
                             ? () => controller.retryDownload(item)
                             : null,
-                        onDelete: () => controller.deleteHistoryItem(item.id),
+                        deleteTooltip: output != null
+                            ? 'Delete'
+                            : 'Remove from history',
+                        onDelete: output != null
+                            ? () => _deleteOutput(context, item)
+                            : () => controller.deleteHistoryItem(item.id),
                         onOpen: output != null && _outputActions.canOpen
                             ? () => _runAction(
                                 context,
@@ -131,6 +136,50 @@ class HistoryPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _deleteOutput(
+    BuildContext context,
+    DownloadQueueItem item,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final deleteFile = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete download?'),
+        content: Text(
+          'Remove "${friendlyOutputName(item)}" from the history list only, '
+          'or also permanently delete the file from this device?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Remove from history only'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete file'),
+          ),
+        ],
+      ),
+    );
+    if (deleteFile == null) {
+      return;
+    }
+    if (!deleteFile) {
+      controller.deleteHistoryItem(item.id);
+      return;
+    }
+
+    final result = await controller.deleteOutput(item);
+    if (result.removed) {
+      OutputThumbnails.evict(item.outputLocation!);
+    }
+    messenger.showSnackBar(SnackBar(content: Text(result.message)));
   }
 
   Future<void> _renameOutput(

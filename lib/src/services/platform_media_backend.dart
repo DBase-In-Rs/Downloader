@@ -109,6 +109,19 @@ class PlatformMediaBackend implements MediaBackend {
   }
 
   @override
+  Future<bool> deleteOutput(String location) async {
+    final deleted = await _methodChannel.invokeMethod<bool>('deleteOutput', {
+      'location': location,
+    });
+
+    if (deleted == null) {
+      throw StateError('Native backend returned no delete result.');
+    }
+
+    return deleted;
+  }
+
+  @override
   Future<Uint8List?> loadOutputThumbnail(String location, {int size = 256}) {
     return _methodChannel.invokeMethod<Uint8List>('getOutputThumbnail', {
       'location': location,

@@ -191,6 +191,9 @@ class FakeMediaBackend implements MediaBackend {
   }
 
   @override
+  Future<bool> deleteOutput(String location) async => true;
+
+  @override
   Future<Uint8List?> loadOutputThumbnail(String location, {int size = 256}) {
     return Future.value(null);
   }

@@ -26,7 +26,7 @@ GPL-3.0-only.
 | yt-dlp | Media extraction backend used by youtubedl-android or desktop process runner | Bundled inside selected youtubedl-android artifact; exact bundled version still needs release verification | Document exact version and source. |
 | youtubedl-android FFmpeg artifact | Android conversion/remuxing | LGPL or GPL depending on bundled FFmpeg build flags and linked libraries | Android app currently uses `io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1`; document configure flags, source offer, and license before public binary release. |
 | FFmpeg | Desktop conversion/remuxing if bundled separately | LGPL or GPL depending on build flags and linked libraries | Document artifact, configure flags, source offer, and license. |
-| Jackson Databind | Android JSON parsing for youtubedl-android metadata output | Apache-2.0 | Android app directly depends on `com.fasterxml.jackson.core:jackson-databind:2.11.1` because the youtubedl-android object mapper is used from the app module. |
+| Jackson Databind | Android JSON parsing for youtubedl-android metadata output | Apache-2.0 | Android app directly depends on `com.fasterxml.jackson.core:jackson-databind:2.23.1` because the youtubedl-android object mapper is used from the app module. |
 | shared_preferences | Flutter plugin for local key-value storage used for download queue persistence | BSD-3-Clause | Include in generated Flutter/Dart package notices. |
 | file_selector | Flutter plugin for the system file picker used for cookies.txt import | BSD-3-Clause | Include in generated Flutter/Dart package notices. |
 | package_info_plus | Flutter plugin exposing the app version shown in Settings | BSD-3-Clause | Include in generated Flutter/Dart package notices. |
@@ -50,7 +50,7 @@ GPL-3.0-only.
 | youtubedl-android (library, ffmpeg) | 0.18.1 | GPL-3.0 |
 | yt-dlp | bundled by 0.18.1, self-updated at runtime to latest stable (2026.08.19 at audit time) | Unlicense |
 | FFmpeg (Android artifact) | 7.1.1, `--enable-gpl --enable-version3` (runtime-verified) | GPL |
-| Jackson Databind | 2.11.1 | Apache-2.0 |
+| Jackson Databind | 2.23.1 | Apache-2.0 |
 | media_kit | 1.2.6 | MIT (desktop-only use) |
 | media_kit_video | 2.0.1 | MIT (desktop-only use) |
 | media_kit_libs_windows_video | 1.0.11 | MIT wrapper; bundles LGPL libmpv/FFmpeg DLLs in the Windows binary only |

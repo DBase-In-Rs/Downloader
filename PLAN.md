@@ -1,5 +1,35 @@
 # DBase Video & Music Downloader Plan
 
+## Release - 1.0.16 (in preparation)
+
+Version target: `1.0.16+23`. Work happens on `release/1.0.16`; it reaches
+`main` only through a reviewed pull request.
+
+### Task 1 - Delete downloaded files from History (issue #21)
+
+- [x] Ask whether to remove the entry only or also delete the file.
+- [x] Delete SAF, MediaStore, and plain-path outputs on Android, and files on
+      desktop; keep the entry when deletion fails.
+- [ ] Android real-device QA: default storage and a user-selected folder.
+
+### Task 2 - Download chosen queue items first
+
+- [x] Start any waiting item ahead of the rest, also while the queue is
+      paused; downloads stay sequential.
+- [ ] Android real-device QA with a paused playlist.
+
+### Task 3 - Release
+
+- [x] Merge Dependabot PRs #18, #22, and #23 (Gradle `9.9.4`, Android Gradle
+      Plugin `9.5.3`, Kotlin `2.5.0`, Jackson `2.23.1`).
+- [x] Bump the version from `1.0.15+22` to `1.0.16+23` and add Fastlane
+      changelogs 231/232/233.
+- [x] Run `flutter analyze` and `flutter test`.
+- [ ] Merge the release PR, tag `v1.0.16`, and verify the 10 release assets.
+- [ ] Confirm F-Droid publishes `v1.0.16`.
+- [ ] Submit the Winget update after F-Droid is live.
+- [ ] Answer and close issue #21.
+
 ## Release - 1.0.15 (released 2026-10-14)
 
 Version target: `1.0.15+22`. Work happens on `release/1.0.15`; it reaches
