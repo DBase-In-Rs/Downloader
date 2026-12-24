@@ -8,6 +8,20 @@ versioning once releases begin.
 
 ## [Unreleased]
 
+## [1.0.16] - 2026-12-24
+
+### Added
+
+- Deleting a finished item in History now asks whether to remove it from the
+  list only or also delete the downloaded file from the device (issue #21).
+- Waiting queue items have a "Download now" button that downloads them ahead
+  of the rest, even while the queue is paused. The other items keep waiting.
+
+### Changed
+
+- Android now builds with Gradle wrapper `9.9.4`, Android Gradle Plugin
+  `9.5.3`, Kotlin Android plugin `2.5.0`, and Jackson `2.23.1`.
+
 ## [1.0.15] - 2026-10-14
 
 ### Changed

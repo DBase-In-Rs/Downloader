@@ -1,0 +1,3 @@
+Delete downloaded files directly from History, or remove them from the list only.
+Download any waiting queue item first, even while the queue is paused.
+Updated Android build tooling.
