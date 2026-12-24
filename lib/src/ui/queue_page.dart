@@ -48,7 +48,8 @@ class QueuePage extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Queue is paused. The active download finishes, but waiting '
-              'items will not start until you resume.',
+              'items will not start until you resume. Use the play button on '
+              'an item to download just that one.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -64,8 +65,16 @@ class QueuePage extends StatelessWidget {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final item = queue[index];
+                      final upNext = controller.isUpNext(item.id);
+                      final waiting =
+                          item.status == DownloadStatus.pending ||
+                          item.status == DownloadStatus.paused;
                       return DownloadItemTile(
                         item: item,
+                        upNext: upNext,
+                        onStartNow: waiting && !upNext
+                            ? () => controller.startQueueItemNow(item.id)
+                            : null,
                         onCancel: () => controller.cancelDownload(item.id),
                         onRetry: item.status == DownloadStatus.failed
                             ? () => controller.retryQueueItem(item.id)

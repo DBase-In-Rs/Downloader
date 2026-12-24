@@ -171,6 +171,28 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "deleteOutput" -> {
+                    val location = call.argument<String>("location")
+                    if (location.isNullOrBlank()) {
+                        result.error("invalid_location", "Location is required.", null)
+                    } else {
+                        controlExecutor.execute {
+                            try {
+                                val deleted = deleteOutputFile(location)
+                                mainHandler.post { result.success(deleted) }
+                            } catch (error: Throwable) {
+                                mainHandler.post {
+                                    result.error(
+                                        "delete_failed",
+                                        sanitizeNativeError(error),
+                                        null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "getOutputThumbnail" -> {
                     val location = call.argument<String>("location")
                     val size = call.argument<Int>("size") ?: 256
@@ -1388,6 +1410,89 @@ class MainActivity : FlutterActivity() {
             }
             location to (queryDisplayName(uri) ?: newName)
         }
+    }
+
+    /// Permanently deletes a saved output. Returns false only when the file is
+    /// known to be gone already; anything uncertain throws instead.
+    private fun deleteOutputFile(location: String): Boolean {
+        if (!location.startsWith("content://")) {
+            val file = File(location)
+            if (!file.exists()) {
+                if (file.parentFile?.isDirectory != true) {
+                    throw IllegalStateException("The folder with this file is not reachable.")
+                }
+                return false
+            }
+            if (!file.isFile || !file.delete()) {
+                throw IllegalStateException("Could not delete this file.")
+            }
+            return true
+        }
+
+        val uri = Uri.parse(location)
+        return if (DocumentsContract.isDocumentUri(this, uri)) {
+            deleteDocumentOutput(uri)
+        } else {
+            deleteMediaStoreOutput(uri)
+        }
+    }
+
+    private fun deleteDocumentOutput(uri: Uri): Boolean {
+        val tree = DocumentsContract.buildTreeDocumentUri(
+            uri.authority,
+            DocumentsContract.getTreeDocumentId(uri),
+        )
+        val writable = contentResolver.persistedUriPermissions.any {
+            it.uri == tree && it.isWritePermission
+        }
+        if (!writable) {
+            throw IllegalStateException(
+                "The app no longer has access to the folder with this file. " +
+                    "Select that folder again in Settings, then retry.",
+            )
+        }
+
+        val deleted = try {
+            DocumentsContract.deleteDocument(contentResolver, uri)
+        } catch (error: Exception) {
+            // The storage provider reports a deleted file as "Missing file
+            // for ...", sometimes wrapped in another exception. A removed SD
+            // card fails with a different message and must stay an error.
+            val missing = generateSequence<Throwable>(error) { it.cause }
+                .any { it.message?.contains("Missing file for") == true }
+            if (missing) {
+                return false
+            }
+            throw IllegalStateException("Could not delete this file.", error)
+        }
+        if (!deleted) {
+            throw IllegalStateException("Could not delete this file.")
+        }
+        return true
+    }
+
+    private fun deleteMediaStoreOutput(uri: Uri): Boolean {
+        val exists = contentResolver.query(
+            uri,
+            arrayOf(MediaStore.MediaColumns._ID),
+            null,
+            null,
+            null,
+        )?.use { it.moveToFirst() }
+            ?: throw IllegalStateException("Could not access the media library.")
+        if (!exists) {
+            return false
+        }
+
+        val deleted = try {
+            contentResolver.delete(uri, null, null)
+        } catch (error: SecurityException) {
+            throw IllegalStateException("Android did not allow deleting this file.", error)
+        }
+        if (deleted <= 0) {
+            throw IllegalStateException("Could not delete this file.")
+        }
+        return true
     }
 
     private fun outputThumbnail(location: String, size: Int): ByteArray? {

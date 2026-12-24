@@ -132,12 +132,13 @@ command for your distribution (apt/dnf/pacman/zypper).
 - Playlists, albums, channels, and profiles: select items and add them to
   the queue in bulk.
 - Sequential download queue with pause/resume, retry, cancel, one-tap clear,
-  and persistence across restarts.
+  and persistence across restarts. Any waiting item can be downloaded ahead of
+  the rest, even while the queue is paused.
 - Live progress with speed, ETA, and stage; Android downloads continue in
   the background through a foreground service.
 - Download history with search, provider filter, open/share/show-in-folder
   actions, trim editing, MP3 tag editing, Android MP3 ringtone setup, and
-  per-item delete. History cards show embedded artwork or a video thumbnail
+  per-item delete that can also remove the downloaded file. History cards show embedded artwork or a video thumbnail
   when available.
 - Audio/video trim editor for finished files: preview the whole item, play or
   loop only the selected range, adjust start/end, and save a separate clip.

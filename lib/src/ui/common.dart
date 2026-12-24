@@ -90,7 +90,10 @@ class DownloadItemTile extends StatelessWidget {
     required this.item,
     this.onCancel,
     this.onRetry,
+    this.onStartNow,
+    this.upNext = false,
     this.onDelete,
+    this.deleteTooltip = 'Remove from history',
     this.onOpen,
     this.onReveal,
     this.onShare,
@@ -105,7 +108,14 @@ class DownloadItemTile extends StatelessWidget {
   final DownloadQueueItem item;
   final VoidCallback? onCancel;
   final VoidCallback? onRetry;
+
+  /// Downloads this waiting item ahead of the rest of the queue.
+  final VoidCallback? onStartNow;
+
+  /// Marks an item that starts right after the active download.
+  final bool upNext;
   final VoidCallback? onDelete;
+  final String deleteTooltip;
 
   /// Opens the finished file with the default app; also invoked by tapping
   /// the tile.
@@ -174,9 +184,25 @@ class DownloadItemTile extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (upNext) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Up next',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: colors.primary),
+                          ),
+                        ],
                       ],
                     ),
                   ),
+                  if (onStartNow != null) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Download now',
+                      onPressed: onStartNow,
+                      icon: const Icon(Icons.play_arrow),
+                    ),
+                  ],
                   if (onRetry != null) ...[
                     const SizedBox(width: 8),
                     IconButton(
@@ -196,7 +222,7 @@ class DownloadItemTile extends StatelessWidget {
                   if (onDelete != null) ...[
                     const SizedBox(width: 8),
                     IconButton(
-                      tooltip: 'Remove from history',
+                      tooltip: deleteTooltip,
                       onPressed: onDelete,
                       icon: const Icon(Icons.delete_outline),
                     ),

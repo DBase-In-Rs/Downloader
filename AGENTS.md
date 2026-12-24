@@ -83,6 +83,10 @@ this section whenever a method, event, or payload field changes.
 - `openOutput {location}` / `shareOutput {location}` -> null. ACTION_VIEW /
   ACTION_SEND for `content://` URIs only. Errors: `invalid_location`,
   `open_failed`, `share_failed`.
+- `deleteOutput {location}` -> bool. Permanently deletes a saved SAF document,
+  MediaStore item, or app-external file; true = deleted, false = the file was
+  already gone. Lost folder access or unreachable storage is an error, never
+  false. Errors: `invalid_location`, `delete_failed`.
 - `prepareOutputForEditing {location}` -> `{location, previewLocation,
   displayName, durationSeconds, hasAudio, hasVideo, temporaryPreview}`.
   Probes streams with FFprobe; `content://` inputs are copied to an app-cache

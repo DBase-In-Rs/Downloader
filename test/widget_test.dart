@@ -4,6 +4,7 @@ import 'package:dbase_downloader/src/services/fake_media_backend.dart';
 import 'package:dbase_downloader/src/services/queue_store.dart';
 import 'package:dbase_downloader/src/services/app_controller.dart';
 import 'package:dbase_downloader/src/services/shared_url_service.dart';
+import 'package:dbase_downloader/src/ui/history_page.dart';
 import 'package:dbase_downloader/src/ui/queue_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,5 +202,129 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Open Source Licenses'), findsOneWidget);
+  });
+
+  const audioFormat = MediaFormat(
+    id: 'best',
+    extension: 'm4a',
+    kind: MediaKind.audio,
+    qualityLabel: 'Best audio',
+  );
+
+  DownloadQueueItem storedItem(String id, DownloadStatus status) {
+    return DownloadQueueItem(
+      id: id,
+      url: 'https://example.com/$id',
+      title: id,
+      format: audioFormat,
+      outputKind: OutputKind.m4a,
+      status: status,
+      outputLocation: status == DownloadStatus.completed ? 'out/$id.m4a' : null,
+    );
+  }
+
+  Future<AppController> restoredController(QueueSnapshot snapshot) async {
+    final store = MemoryQueueStore();
+    await store.save(snapshot);
+    final controller = AppController(
+      backend: FakeMediaBackend(),
+      sharedUrlService: const FakeSharedUrlService(),
+      queueStore: store,
+    );
+    await controller.initialize();
+    return controller;
+  }
+
+  Future<void> pumpPage(
+    WidgetTester tester,
+    AppController controller,
+    Widget Function() page,
+  ) {
+    return tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) => page(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('paused queue items can be started individually', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = await restoredController(
+      QueueSnapshot(
+        paused: true,
+        items: [
+          storedItem('one', DownloadStatus.paused),
+          storedItem('two', DownloadStatus.paused),
+          storedItem('three', DownloadStatus.paused),
+        ],
+      ),
+    );
+    await pumpPage(tester, controller, () => QueuePage(controller: controller));
+
+    expect(find.byTooltip('Download now'), findsNWidgets(3));
+    await tester.tap(find.byTooltip('Download now').at(1));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.queue[1].status, DownloadStatus.running);
+
+    await tester.tap(find.byTooltip('Download now').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Up next'), findsOneWidget);
+    expect(find.byTooltip('Download now'), findsOneWidget);
+    expect(controller.queuePaused, isTrue);
+
+    // Stops the fake download timer before the test ends.
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('deleting a finished item asks about the file', (tester) async {
+    final controller = await restoredController(
+      QueueSnapshot(
+        paused: false,
+        items: const [],
+        history: [
+          storedItem('one', DownloadStatus.completed),
+          storedItem('two', DownloadStatus.completed),
+          storedItem('three', DownloadStatus.canceled),
+        ],
+      ),
+    );
+    addTearDown(controller.dispose);
+    await pumpPage(
+      tester,
+      controller,
+      () => HistoryPage(controller: controller),
+    );
+
+    await tester.tap(find.byTooltip('Delete').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(controller.history, hasLength(3));
+
+    await tester.tap(find.byTooltip('Delete').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from history only'));
+    await tester.pumpAndSettle();
+    expect(controller.history.map((item) => item.id), ['two', 'three']);
+    expect(find.text('File deleted.'), findsNothing);
+
+    await tester.tap(find.byTooltip('Delete').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete file'));
+    await tester.pumpAndSettle();
+    expect(controller.history.map((item) => item.id), ['three']);
+    expect(find.text('File deleted.'), findsOneWidget);
+
+    // Nothing was saved for a canceled item, so there is nothing to ask.
+    await tester.tap(find.byTooltip('Remove from history'));
+    await tester.pumpAndSettle();
+    expect(controller.history, isEmpty);
   });
 }
